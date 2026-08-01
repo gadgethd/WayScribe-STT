@@ -13,7 +13,13 @@ gi.require_version("Gtk", "3.0")
 from gi.repository import Gdk, Gtk
 
 from . import config as cfgmod
-from .config import EXTENSION_KEY, EXTENSION_SCHEMA, EXTENSION_UUID
+from .config import (
+    EXTENSION_KEY,
+    EXTENSION_SCHEMA,
+    EXTENSION_UUID,
+    MODEL_LOADING_ON_DEMAND,
+    MODEL_LOADING_STARTUP,
+)
 
 
 class SettingsDialog:
@@ -85,8 +91,22 @@ class SettingsDialog:
         self.compute_combo.set_active(0 if self.cfg.get("compute") == "cuda" else 1)
         grid.attach(self.compute_combo, 1, 4, 2, 1)
 
+        # Model lifecycle
+        grid.attach(self._label("Model loading"), 0, 5, 1, 1)
+        self.model_loading_combo = Gtk.ComboBoxText()
+        self.model_loading_combo.append(
+            MODEL_LOADING_STARTUP,
+            "At app startup (fastest first use)",
+        )
+        self.model_loading_combo.append(
+            MODEL_LOADING_ON_DEMAND,
+            "When dictation starts (lower idle RAM)",
+        )
+        self.model_loading_combo.set_active_id(self.cfg.model_loading_mode())
+        grid.attach(self.model_loading_combo, 1, 5, 2, 1)
+
         # Silence auto-finish
-        grid.attach(self._label("Auto-finish"), 0, 5, 1, 1)
+        grid.attach(self._label("Auto-finish"), 0, 6, 1, 1)
         auto_finish_box = Gtk.Box(orientation=Gtk.Orientation.HORIZONTAL, spacing=8)
         silence_seconds = max(0.0, float(self.cfg.get("auto_stop_silence")))
         self.auto_finish_check = Gtk.CheckButton(label="After")
@@ -102,10 +122,10 @@ class SettingsDialog:
         auto_finish_box.pack_start(self.auto_finish_check, False, False, 0)
         auto_finish_box.pack_start(self.auto_finish_spin, False, False, 0)
         auto_finish_box.pack_start(Gtk.Label(label="seconds of silence"), False, False, 0)
-        grid.attach(auto_finish_box, 1, 5, 2, 1)
+        grid.attach(auto_finish_box, 1, 6, 2, 1)
 
         hint = Gtk.Label(
-            label="Model / compute changes apply on next launch.",
+            label="Model folder / compute changes apply the next time the model loads.",
             xalign=0.0,
         )
         hint.get_style_context().add_class("dim-label")
@@ -201,6 +221,9 @@ class SettingsDialog:
         else:
             self.cfg.set("compute", "cpu")
             self.cfg.set("compute_type", "int8")
+        self.app.set_model_loading_mode(
+            self.model_loading_combo.get_active_id() or MODEL_LOADING_STARTUP
+        )
         self.cfg.set(
             "auto_stop_silence",
             self.auto_finish_spin.get_value() if self.auto_finish_check.get_active() else 0.0,

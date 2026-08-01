@@ -10,12 +10,19 @@ EXTENSION_UUID = "wayscribe-stt@gadgethd.github.io"
 EXTENSION_SCHEMA = "org.gnome.shell.extensions.wayscribe-stt"
 EXTENSION_KEY = "keybinding"
 
+MODEL_LOADING_STARTUP = "startup"
+MODEL_LOADING_ON_DEMAND = "on_demand"
+MODEL_LOADING_MODES = (MODEL_LOADING_STARTUP, MODEL_LOADING_ON_DEMAND)
+
 DEFAULTS = {
     # GNOME Extensions requires clipboard-related shortcuts to be explicitly
     # chosen by the user. setup.sh offers Ctrl+Space after installation.
     "hotkey": "",
     "language": "en",
     "model_path": "whisper",
+    # Keep today's fast first-use behavior by default. People who prefer lower
+    # idle RAM can switch to on-demand loading in Settings.
+    "model_loading": MODEL_LOADING_STARTUP,
     "compute": "cuda",
     "compute_type": "float16",
     "mic_device": None,
@@ -65,3 +72,7 @@ class Config:
 
     def model_path(self) -> str:
         return str(resolve_path(self.get("model_path")))
+
+    def model_loading_mode(self) -> str:
+        mode = self.get("model_loading")
+        return mode if mode in MODEL_LOADING_MODES else MODEL_LOADING_STARTUP

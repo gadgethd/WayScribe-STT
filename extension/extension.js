@@ -1,4 +1,5 @@
 import Gio from 'gi://Gio';
+import GLib from 'gi://GLib';
 import Meta from 'gi://Meta';
 import Pango from 'gi://Pango';
 import Shell from 'gi://Shell';
@@ -17,9 +18,18 @@ const APP_IFACE = '<node><interface name="io.github.gadgethd.WayScribeSTT">' +
     '<method name="Stop"/>' +
     '<method name="Quit"/>' +
     '<method name="ShowSettings"/>' +
+    '<method name="GetModelLoadingMode">' +
+    '  <arg type="s" name="mode" direction="out"/>' +
+    '</method>' +
+    '<method name="SetModelLoadingMode">' +
+    '  <arg type="s" name="mode" direction="in"/>' +
+    '</method>' +
     '<signal name="Update">' +
     '  <arg type="s" name="state"/>' +
     '  <arg type="s" name="text"/>' +
+    '</signal>' +
+    '<signal name="ModelLoadingModeChanged">' +
+    '  <arg type="s" name="mode"/>' +
     '</signal>' +
     '</interface></node>';
 
@@ -27,6 +37,12 @@ const INDICATOR_WIDTH = 540;
 const INDICATOR_HEIGHT = 96;
 const INDICATOR_MARGIN = 28;
 const STATE_META = {
+    loading: {
+        title: 'Loading speech model',
+        detail: 'Preparing Whisper locally…',
+        icon: 'view-refresh-symbolic',
+        shortcut: 'Press again  ·  Cancel',
+    },
     listening: {
         title: 'Listening',
         detail: 'Speak naturally — silence finishes automatically',
@@ -75,6 +91,8 @@ export default class WayScribeSttExtension extends Extension {
         this._monitorsChangedId = null;
         this._scrollLaterId = null;
         this._shortcutText = '';
+        this._modelLoadingItem = null;
+        this._settingModelLoadingItem = false;
 
         try {
             this._settings = this.getSettings();
@@ -159,7 +177,10 @@ export default class WayScribeSttExtension extends Extension {
                 (_proxy, _sender, signalName, parameters) => {
                     if (signalName === 'Update')
                         this._onUpdate(parameters);
+                    else if (signalName === 'ModelLoadingModeChanged')
+                        this._setModelLoadingMode(parameters.deepUnpack()[0]);
                 });
+            this._refreshModelLoadingMode();
         } catch (e) {
             logError(e, 'wayscribe-stt: failed to connect to the app');
             this._proxy = null;
@@ -177,6 +198,28 @@ export default class WayScribeSttExtension extends Extension {
                     }
                 });
         }
+    }
+
+    _refreshModelLoadingMode() {
+        if (!this._proxy)
+            return;
+        this._proxy.call('GetModelLoadingMode', null, Gio.DBusCallFlags.NONE, 2000, null,
+            (proxy, result) => {
+                try {
+                    const [mode] = proxy.call_finish(result).deepUnpack();
+                    this._setModelLoadingMode(mode);
+                } catch (e) {
+                    logError(e, 'wayscribe-stt: could not read model loading mode');
+                }
+            });
+    }
+
+    _setModelLoadingMode(mode) {
+        if (!this._modelLoadingItem)
+            return;
+        this._settingModelLoadingItem = true;
+        this._modelLoadingItem.setToggleState(mode === 'on_demand');
+        this._settingModelLoadingItem = false;
     }
 
     // ---- hotkey --------------------------------------------------------------
@@ -334,8 +377,19 @@ export default class WayScribeSttExtension extends Extension {
         this._menuManager.addMenu(this._menu);
         const settingsItem = new PopupMenu.PopupMenuItem('Open settings\u2026');
         settingsItem.connect('activate', () => this._call('ShowSettings'));
+        this._modelLoadingItem = new PopupMenu.PopupSwitchMenuItem(
+            'Load model only when needed', false);
+        this._modelLoadingItem.connect('toggled', (_item, enabled) => {
+            if (this._settingModelLoadingItem)
+                return;
+            const mode = enabled ? 'on_demand' : 'startup';
+            this._call(
+                'SetModelLoadingMode',
+                new GLib.Variant('(s)', [mode]));
+        });
         const quitItem = new PopupMenu.PopupMenuItem('Quit WayScribe-STT');
         quitItem.connect('activate', () => this._call('Quit'));
+        this._menu.addMenuItem(this._modelLoadingItem);
         this._menu.addMenuItem(settingsItem);
         this._menu.addMenuItem(new PopupMenu.PopupSeparatorMenuItem());
         this._menu.addMenuItem(quitItem);
@@ -359,6 +413,8 @@ export default class WayScribeSttExtension extends Extension {
             this._menu = null;
         }
         this._menuManager = null;
+        this._modelLoadingItem = null;
+        this._settingModelLoadingItem = false;
         if (this._indicator) {
             this._indicator.remove_all_transitions();
             this._indicator.destroy();

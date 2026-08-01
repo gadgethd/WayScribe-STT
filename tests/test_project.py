@@ -10,7 +10,7 @@ import numpy as np
 
 from main import MAX_PARTIAL_CHARS, STTApp, tail_preview
 from stt.audio import AudioCapture, resample
-from stt.config import DEFAULTS
+from stt.config import DEFAULTS, MODEL_LOADING_ON_DEMAND, MODEL_LOADING_STARTUP
 from stt.dbus_service import DBusService
 from stt.transcriber import Transcriber
 from stt.typing import Typer
@@ -228,6 +228,27 @@ class TranscriberTests(unittest.TestCase):
         self.assertIsInstance(results[0], Exception)
         self.assertIn("not ready", str(results[0]))
 
+    def test_unload_releases_an_idle_model(self):
+        transcriber = Transcriber.__new__(Transcriber)
+        transcriber.model = mock.Mock()
+        transcriber.compute = ("cpu", "int8")
+        transcriber.error = RuntimeError("stale")
+        transcriber.loading = False
+        transcriber.busy = False
+        transcriber._load_lock = threading.Lock()
+
+        with (
+            mock.patch("stt.transcriber.gc.collect") as collect,
+            mock.patch("stt.transcriber._trim_native_heap") as trim,
+        ):
+            self.assertTrue(transcriber.unload())
+
+        self.assertIsNone(transcriber.model)
+        self.assertIsNone(transcriber.compute)
+        self.assertIsNone(transcriber.error)
+        collect.assert_called_once_with()
+        trim.assert_called_once_with()
+
 
 class DBusServiceTests(unittest.TestCase):
     def test_updates_are_signals_not_desktop_notifications(self):
@@ -238,6 +259,16 @@ class DBusServiceTests(unittest.TestCase):
 
         service._bus.emit_signal.assert_called_once()
         service._bus.call_sync.assert_not_called()
+
+    def test_model_loading_mode_signal_is_exposed(self):
+        service = DBusService.__new__(DBusService)
+        service._bus = mock.Mock()
+
+        service.emit_model_loading_mode(MODEL_LOADING_ON_DEMAND)
+
+        args = service._bus.emit_signal.call_args.args
+        self.assertEqual(args[3], "ModelLoadingModeChanged")
+        self.assertEqual(args[4].unpack(), (MODEL_LOADING_ON_DEMAND,))
 
 
 class TyperTests(unittest.TestCase):
@@ -297,6 +328,59 @@ class TyperTests(unittest.TestCase):
             ],
         )
         self.assertFalse(release_call.kwargs["check"])
+
+
+class ModelLoadingTests(unittest.TestCase):
+    def test_default_keeps_the_model_loaded_for_existing_users(self):
+        self.assertEqual(DEFAULTS["model_loading"], MODEL_LOADING_STARTUP)
+
+    def test_first_shortcut_defers_recording_until_model_is_ready(self):
+        app = STTApp.__new__(STTApp)
+        app.active = False
+        app._finishing = False
+        app._pending_start = False
+        app.transcriber = mock.Mock(ready=False, loading=False)
+        app.audio = mock.Mock()
+        app.dbus = mock.Mock()
+        app._load_model = mock.Mock()
+
+        app.start()
+
+        self.assertTrue(app._pending_start)
+        app._load_model.assert_called_once_with()
+        app.audio.start.assert_not_called()
+        state, message = app.dbus.emit_update.call_args.args
+        self.assertEqual(state, "loading")
+        self.assertIn("start automatically", message)
+
+    def test_loaded_model_continues_a_pending_dictation(self):
+        app = STTApp.__new__(STTApp)
+        app._pending_start = True
+        app.transcriber = mock.Mock(ready=True, compute=("cpu", "int8"))
+        app.cfg = mock.Mock()
+        app.cfg.model_path.return_value = "/model"
+        app.start = mock.Mock()
+        app._release_model_if_idle = mock.Mock()
+
+        self.assertFalse(app._model_loaded())
+
+        self.assertFalse(app._pending_start)
+        app.start.assert_called_once_with()
+        app._release_model_if_idle.assert_not_called()
+
+    def test_on_demand_model_is_released_when_idle(self):
+        app = STTApp.__new__(STTApp)
+        app.active = False
+        app._finishing = False
+        app._pending_start = False
+        app.cfg = mock.Mock()
+        app.cfg.model_loading_mode.return_value = MODEL_LOADING_ON_DEMAND
+        app.transcriber = mock.Mock()
+        app.transcriber.unload.return_value = True
+
+        self.assertTrue(app._release_model_if_idle())
+
+        app.transcriber.unload.assert_called_once_with()
 
 
 class AutoFinishTests(unittest.TestCase):
@@ -382,7 +466,7 @@ class ExtensionContractTests(unittest.TestCase):
         source = EXTENSION_JS.read_text()
         stylesheet = (ROOT / "extension" / "stylesheet.css").read_text()
 
-        for state in ("listening", "speaking", "transcribing", "typing", "error"):
+        for state in ("loading", "listening", "speaking", "transcribing", "typing", "error"):
             self.assertIn(f"{state}: {{", source)
             self.assertIn(f".stt-state-{state}", stylesheet)
         for component in ("stt-card", "stt-icon-shell", "stt-transcript", "stt-wave"):
@@ -396,6 +480,14 @@ class ExtensionContractTests(unittest.TestCase):
         self.assertIn("get_preferred_width(-1)", source)
         self.assertNotIn("Pango.EllipsizeMode.END", source)
 
+    def test_context_menu_exposes_on_demand_model_loading(self):
+        source = EXTENSION_JS.read_text()
+
+        self.assertIn("Load model only when needed", source)
+        self.assertIn("GetModelLoadingMode", source)
+        self.assertIn("SetModelLoadingMode", source)
+        self.assertIn("ModelLoadingModeChanged", source)
+
 
 class SettingsContractTests(unittest.TestCase):
     def test_auto_finish_timeout_is_exposed_in_settings(self):
@@ -404,6 +496,13 @@ class SettingsContractTests(unittest.TestCase):
         self.assertIn('self._label("Auto-finish")', source)
         self.assertIn('self.cfg.get("auto_stop_silence")', source)
         self.assertIn('"auto_stop_silence",', source)
+
+    def test_model_loading_mode_is_exposed_in_settings(self):
+        source = (ROOT / "stt" / "indicator.py").read_text()
+
+        self.assertIn('self._label("Model loading")', source)
+        self.assertIn("MODEL_LOADING_ON_DEMAND", source)
+        self.assertIn("self.app.set_model_loading_mode", source)
 
 
 class PublicationContractTests(unittest.TestCase):

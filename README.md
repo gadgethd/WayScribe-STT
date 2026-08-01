@@ -139,8 +139,16 @@ Open **WayScribe-STT Settings** from the application grid to change:
 - microphone;
 - language;
 - model folder;
-- CPU or CUDA inference; and
+- CPU or CUDA inference;
+- model loading at startup or only when dictation begins; and
 - silence auto-finish timeout.
+
+The default **At app startup** mode keeps Whisper in memory for the quickest
+first dictation. Choose **When dictation starts** to keep idle RAM use lower.
+The first shortcut press then shows a loading state and starts listening as soon
+as the local model is ready. WayScribe-STT releases the model again after the
+transcript has been pasted. The same option is available by right-clicking the
+dictation overlay and toggling **Load model only when needed**.
 
 You can also open Settings from a terminal:
 

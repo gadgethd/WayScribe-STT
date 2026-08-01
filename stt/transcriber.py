@@ -1,4 +1,5 @@
 import ctypes
+import gc
 import glob
 import os
 import queue
@@ -45,43 +46,87 @@ def _preload_cuda_libs() -> None:
                 break
 
 
+def _trim_native_heap() -> None:
+    """Return freed CTranslate2 allocations to Linux when glibc supports it."""
+    try:
+        malloc_trim = ctypes.CDLL(None).malloc_trim
+        malloc_trim.argtypes = [ctypes.c_size_t]
+        malloc_trim.restype = ctypes.c_int
+        malloc_trim(0)
+    except (AttributeError, OSError):
+        pass
+
+
 class Transcriber:
-    """faster-whisper worker: loads the model once, processes jobs in a thread."""
+    """faster-whisper worker with an unloadable model and a persistent job thread."""
 
     def __init__(self, config: Config):
         self.cfg = config
         self.model = None
+        self.compute = None
         self.error = None
+        self.loading = False
         self.busy = False
+        self._load_lock = threading.Lock()
         self._jobs: queue.Queue = queue.Queue()
         self._thread = threading.Thread(target=self._worker, daemon=True)
         self._thread.start()
 
-    def load_async(self, on_ready) -> None:
-        def run():
-            from faster_whisper import WhisperModel
+    def load_async(self, on_ready) -> bool:
+        with self._load_lock:
+            if self.model is not None or self.loading:
+                return False
+            self.loading = True
+            self.error = None
 
-            if self.cfg.get("compute") == "cuda":
-                _preload_cuda_libs()
-            path = self.cfg.model_path()
-            for device, compute_type in (
-                (self.cfg.get("compute"), self.cfg.get("compute_type")),
-                ("cpu", "int8"),
-            ):
-                try:
-                    self.model = WhisperModel(path, device=device, compute_type=compute_type)
-                    self.compute = (device, compute_type)
-                    self.error = None
-                    break
-                except Exception as exc:
+        def run():
+            try:
+                from faster_whisper import WhisperModel
+
+                if self.cfg.get("compute") == "cuda":
+                    _preload_cuda_libs()
+                path = self.cfg.model_path()
+                for device, compute_type in (
+                    (self.cfg.get("compute"), self.cfg.get("compute_type")),
+                    ("cpu", "int8"),
+                ):
+                    try:
+                        model = WhisperModel(path, device=device, compute_type=compute_type)
+                        with self._load_lock:
+                            self.model = model
+                            self.compute = (device, compute_type)
+                            self.error = None
+                        break
+                    except Exception as exc:
+                        self.error = exc
+            except Exception as exc:
+                with self._load_lock:
                     self.error = exc
-            on_ready()
+            finally:
+                with self._load_lock:
+                    self.loading = False
+                on_ready()
 
         threading.Thread(target=run, daemon=True).start()
+        return True
 
     @property
     def ready(self) -> bool:
         return self.model is not None
+
+    def unload(self) -> bool:
+        """Release model memory once no load or transcription is in progress."""
+        with self._load_lock:
+            if self.loading or self.busy or self.model is None:
+                return False
+            model = self.model
+            self.model = None
+            self.compute = None
+            self.error = None
+        del model
+        gc.collect()
+        _trim_native_heap()
+        return True
 
     def _worker(self) -> None:
         while True:
