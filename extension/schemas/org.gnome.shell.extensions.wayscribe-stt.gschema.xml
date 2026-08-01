@@ -1,0 +1,10 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<schemalist>
+  <schema id="org.gnome.shell.extensions.wayscribe-stt" path="/org/gnome/shell/extensions/wayscribe-stt/">
+    <key name="keybinding" type="as">
+      <default>[]</default>
+      <summary>Dictation hotkey</summary>
+      <description>User-defined global shortcut that toggles WayScribe-STT dictation.</description>
+    </key>
+  </schema>
+</schemalist>

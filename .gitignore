@@ -1,0 +1,16 @@
+.cache/
+.venv/
+__pycache__/
+*.py[cod]
+*.shell-extension.zip
+
+# Whisper weights are downloaded separately and are intentionally not stored
+# in Git. See MODEL.md and scripts/download-model.sh.
+whisper/
+
+# Local editor and test artifacts.
+.coverage
+.idea/
+.pytest_cache/
+.ruff_cache/
+.vscode/

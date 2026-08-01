@@ -1,0 +1,8 @@
+[Desktop Entry]
+Type=Application
+Name=WayScribe-STT Settings
+Comment=Configure local speech-to-text dictation
+Exec=__PYTHON__ __MAIN__ --settings
+Icon=audio-input-microphone-symbolic
+Terminal=false
+Categories=Settings;

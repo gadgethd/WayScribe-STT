@@ -1,0 +1,119 @@
+.stt-indicator {
+    color: #ffffff;
+}
+
+.stt-card {
+    padding: 16px 18px;
+    spacing: 16px;
+    background-color: rgba(24, 24, 29, 0.97);
+    border: 1px solid rgba(255, 255, 255, 0.12);
+    border-radius: 24px;
+    box-shadow: 0 10px 32px 6px rgba(0, 0, 0, 0.38);
+}
+
+.stt-indicator:hover .stt-card {
+    background-color: rgba(31, 31, 38, 0.98);
+    border-color: rgba(255, 255, 255, 0.18);
+}
+
+.stt-icon-shell {
+    width: 52px;
+    height: 52px;
+    border-radius: 18px;
+    background-color: rgba(53, 132, 228, 0.18);
+    border: 1px solid rgba(98, 160, 234, 0.34);
+}
+
+.stt-icon {
+    icon-size: 24px;
+    color: #78aeed;
+}
+
+.stt-content {
+    spacing: 6px;
+}
+
+.stt-header {
+    spacing: 12px;
+}
+
+.stt-title {
+    font-size: 13pt;
+    font-weight: 700;
+    color: #ffffff;
+}
+
+.stt-shortcut {
+    padding: 4px 9px;
+    border-radius: 9px;
+    background-color: rgba(255, 255, 255, 0.08);
+    border: 1px solid rgba(255, 255, 255, 0.08);
+    font-size: 8.5pt;
+    font-weight: 600;
+    color: rgba(255, 255, 255, 0.66);
+}
+
+.stt-transcript-viewport {
+    min-height: 20px;
+}
+
+.stt-transcript {
+    font-size: 10.5pt;
+    color: rgba(255, 255, 255, 0.66);
+}
+
+.stt-wave {
+    width: 44px;
+    spacing: 4px;
+}
+
+.stt-wave-bar {
+    min-height: 6px;
+    border-radius: 3px;
+    background-color: #78aeed;
+}
+
+.stt-state-listening .stt-card {
+    border-color: rgba(98, 160, 234, 0.30);
+}
+
+.stt-state-speaking .stt-card {
+    border-color: rgba(87, 227, 137, 0.38);
+}
+
+.stt-state-speaking .stt-icon-shell {
+    background-color: rgba(46, 194, 126, 0.18);
+    border-color: rgba(87, 227, 137, 0.36);
+}
+
+.stt-state-speaking .stt-icon {
+    color: #57e389;
+}
+
+.stt-state-speaking .stt-wave-bar {
+    background-color: #57e389;
+}
+
+.stt-state-transcribing .stt-icon-shell,
+.stt-state-typing .stt-icon-shell {
+    background-color: rgba(220, 138, 221, 0.17);
+    border-color: rgba(220, 138, 221, 0.34);
+}
+
+.stt-state-transcribing .stt-icon,
+.stt-state-typing .stt-icon {
+    color: #dc8add;
+}
+
+.stt-state-error .stt-card {
+    border-color: rgba(246, 97, 81, 0.44);
+}
+
+.stt-state-error .stt-icon-shell {
+    background-color: rgba(246, 97, 81, 0.16);
+    border-color: rgba(246, 97, 81, 0.38);
+}
+
+.stt-state-error .stt-icon {
+    color: #ff7b63;
+}

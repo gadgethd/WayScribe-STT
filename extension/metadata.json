@@ -1,0 +1,8 @@
+{
+  "uuid": "wayscribe-stt@gadgethd.github.io",
+  "name": "WayScribe-STT",
+  "description": "Global dictation controls and status overlay for the WayScribe-STT companion app. WayScribe-STT records locally, places the completed transcript on the clipboard, and pastes it into the focused application. The companion app must be installed separately.",
+  "settings-schema": "org.gnome.shell.extensions.wayscribe-stt",
+  "shell-version": ["50"],
+  "url": "https://github.com/gadgethd/WayScribe-STT"
+}

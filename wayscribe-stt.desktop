@@ -1,0 +1,8 @@
+[Desktop Entry]
+Type=Application
+Name=WayScribe-STT Background Service
+Comment=Run the WayScribe-STT local dictation service
+Exec=__PYTHON__ __MAIN__
+Terminal=false
+NoDisplay=true
+X-GNOME-Autostart-enabled=true
