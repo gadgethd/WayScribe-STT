@@ -341,6 +341,8 @@ class ExtensionContractTests(unittest.TestCase):
         self.assertEqual(metadata["uuid"], "wayscribe-stt@gadgethd.github.io")
         self.assertIn('EXTENSION_UUID = "wayscribe-stt@gadgethd.github.io"', config)
         self.assertIn('UUID="wayscribe-stt@gadgethd.github.io"', setup)
+        self.assertIn('settings.set_strv("enabled-extensions", enabled)', setup)
+        self.assertIn('settings.set_strv("disabled-extensions", disabled)', setup)
 
     def test_public_metadata_is_review_ready(self):
         metadata = json.loads((ROOT / "extension" / "metadata.json").read_text())

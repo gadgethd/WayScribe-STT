@@ -96,7 +96,30 @@ gnome-extensions install --force "$BUILD_DIR/$UUID.shell-extension.zip"
 if gnome-extensions enable "$UUID" 2>/dev/null; then
     echo "    Extension enabled."
 else
-    echo "    Extension installed; a logout and login may be required before enabling it."
+    # GNOME Shell does not discover a newly installed extension until the next
+    # login on Wayland. Queue the UUID in Shell's settings now so that the new
+    # session enables it instead of merely discovering it in a disabled state.
+    if "$VENV_DIR/bin/python" - "$UUID" "$LEGACY_UUID" <<'PY'
+import sys
+
+from gi.repository import Gio
+
+uuid, legacy_uuid = sys.argv[1:]
+settings = Gio.Settings.new("org.gnome.shell")
+enabled = [item for item in settings.get_strv("enabled-extensions") if item != legacy_uuid]
+disabled = [item for item in settings.get_strv("disabled-extensions") if item != uuid]
+if uuid not in enabled:
+    enabled.append(uuid)
+settings.set_strv("enabled-extensions", enabled)
+settings.set_strv("disabled-extensions", disabled)
+Gio.Settings.sync()
+PY
+    then
+        echo "    Extension installed and queued for enablement at the next login."
+    else
+        echo "    Extension installed; enable it after logging back in with:"
+        echo "        gnome-extensions enable $UUID"
+    fi
 fi
 
 echo "==> Configuring the user-defined shortcut"
