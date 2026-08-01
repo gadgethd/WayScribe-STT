@@ -40,7 +40,7 @@ fi
 echo "==> Installing Fedora packages (sudo needed)"
 sudo dnf install -y \
     curl desktop-file-utils glib2 gnome-shell gtk3 python3 python3-gobject \
-    python3-pip wl-clipboard ydotool
+    python3-pip portaudio wl-clipboard ydotool
 
 # Fedora starts ydotoold as root and its default socket is mode 0600. Give
 # only the installing desktop user access to that socket; membership of the

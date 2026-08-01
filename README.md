@@ -90,7 +90,8 @@ see [MODEL.md](MODEL.md).
 
 The installer will:
 
-1. install the Fedora packages `wl-clipboard`, `ydotool`, GTK and PyGObject;
+1. install the Fedora packages `wl-clipboard`, `ydotool`, PortAudio, GTK and
+   PyGObject;
 2. configure the `ydotoold` socket for the current desktop user;
 3. create `.venv/` and install the tested Python dependencies;
 4. validate and install the GNOME Shell extension;
