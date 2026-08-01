@@ -94,12 +94,14 @@
     background-color: #57e389;
 }
 
+.stt-state-loading .stt-icon-shell,
 .stt-state-transcribing .stt-icon-shell,
 .stt-state-typing .stt-icon-shell {
     background-color: rgba(220, 138, 221, 0.17);
     border-color: rgba(220, 138, 221, 0.34);
 }
 
+.stt-state-loading .stt-icon,
 .stt-state-transcribing .stt-icon,
 .stt-state-typing .stt-icon {
     color: #dc8add;

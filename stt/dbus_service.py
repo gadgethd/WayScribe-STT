@@ -15,12 +15,21 @@ INTROSPECTION = """<node>
     <method name="Stop"/>
     <method name="Quit"/>
     <method name="ShowSettings"/>
+    <method name="GetModelLoadingMode">
+      <arg type="s" name="mode" direction="out"/>
+    </method>
+    <method name="SetModelLoadingMode">
+      <arg type="s" name="mode" direction="in"/>
+    </method>
     <method name="SetHotkey">
       <arg type="s" name="hotkey" direction="in"/>
     </method>
     <signal name="Update">
       <arg type="s" name="state"/>
       <arg type="s" name="text"/>
+    </signal>
+    <signal name="ModelLoadingModeChanged">
+      <arg type="s" name="mode"/>
     </signal>
   </interface>
 </node>"""
@@ -47,6 +56,17 @@ class DBusService:
             None, APP_PATH, APP_NAME, "Update", GLib.Variant("(ss)", (state, text))
         )
 
+    def emit_model_loading_mode(self, mode: str) -> None:
+        if self._bus is None:
+            return
+        self._bus.emit_signal(
+            None,
+            APP_PATH,
+            APP_NAME,
+            "ModelLoadingModeChanged",
+            GLib.Variant("(s)", (mode,)),
+        )
+
     def _on_method_call(self, conn, sender, obj_path, iface, method, params, invocation):
         if method == "Toggle":
             self.app.toggle()
@@ -58,6 +78,13 @@ class DBusService:
             self.app.quit()
         elif method == "ShowSettings":
             self.app.show_settings()
+        elif method == "GetModelLoadingMode":
+            invocation.return_value(
+                GLib.Variant("(s)", (self.app.model_loading_mode(),))
+            )
+            return
+        elif method == "SetModelLoadingMode":
+            self.app.set_model_loading_mode(params.unpack()[0])
         elif method == "SetHotkey":
             self.app.set_hotkey(params.unpack()[0])
         invocation.return_value(None)

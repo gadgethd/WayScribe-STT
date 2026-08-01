@@ -20,7 +20,7 @@ sys.stdout.reconfigure(line_buffering=True)
 sys.stderr.reconfigure(line_buffering=True)
 
 from stt.audio import AudioCapture
-from stt.config import Config
+from stt.config import Config, MODEL_LOADING_ON_DEMAND, MODEL_LOADING_STARTUP
 from stt.dbus_service import APP_NAME, APP_PATH, DBusService
 from stt.indicator import SettingsDialog
 from stt.transcriber import Transcriber
@@ -58,8 +58,12 @@ class STTApp:
         self._last_partial = ""
         self._settings_dialog = None
         self._final_started_at = None
+        self._pending_start = False
 
-        self.transcriber.load_async(lambda: GLib.idle_add(self._model_loaded))
+        if self.model_loading_mode() == MODEL_LOADING_STARTUP:
+            self._load_model()
+        else:
+            print("[wayscribe-stt] model will load when dictation starts")
         self._state_timer = GLib.timeout_add(100, self._tick_state)
         self.dbus.start()
         self.dbus.emit_update("off")
@@ -92,13 +96,30 @@ class STTApp:
 
     # ---- model ------------------------------------------------------------------
 
+    def model_loading_mode(self):
+        return self.cfg.model_loading_mode()
+
+    def _load_model(self):
+        started = self.transcriber.load_async(
+            lambda: GLib.idle_add(self._model_loaded)
+        )
+        if started:
+            print(f"[wayscribe-stt] loading model: {self.cfg.model_path()}")
+        return started
+
     def _model_loaded(self):
         if self.transcriber.ready:
             print(
                 "[wayscribe-stt] model ready: %s (%s, %s)"
                 % (self.cfg.model_path(), *self.transcriber.compute)
             )
+            if self._pending_start:
+                self._pending_start = False
+                self.start()
+            else:
+                self._release_model_if_idle()
         else:
+            self._pending_start = False
             print(
                 f"[wayscribe-stt] model failed to load: {self.transcriber.error}",
                 file=sys.stderr,
@@ -106,21 +127,56 @@ class STTApp:
             self.dbus.emit_update("error", f"Model failed to load: {self.transcriber.error}")
         return False
 
+    def _release_model_if_idle(self):
+        if (
+            self.model_loading_mode() == MODEL_LOADING_ON_DEMAND
+            and not self.active
+            and not self._finishing
+            and not self._pending_start
+            and self.transcriber.unload()
+        ):
+            print("[wayscribe-stt] model unloaded to reduce idle memory")
+            return True
+        return False
+
+    def set_model_loading_mode(self, mode):
+        if mode not in (MODEL_LOADING_STARTUP, MODEL_LOADING_ON_DEMAND):
+            mode = MODEL_LOADING_STARTUP
+        self.cfg.set("model_loading", mode)
+        self.dbus.emit_model_loading_mode(mode)
+        if mode == MODEL_LOADING_STARTUP:
+            if not self.transcriber.ready and not self.transcriber.loading:
+                self._load_model()
+        else:
+            self._release_model_if_idle()
+        print(f"[wayscribe-stt] model loading mode: {mode}")
+
     # ---- hotkey / state ----------------------------------------------------------
 
     def toggle(self):
-        self.stop() if self.active else self.start()
+        if self.active:
+            self.stop()
+        elif self._pending_start:
+            self._pending_start = False
+            self.dbus.emit_update("off")
+            self._release_model_if_idle()
+            print("[wayscribe-stt] pending dictation cancelled")
+        else:
+            self.start()
 
     def start(self):
-        if self.active or self._finishing:
+        if self.active or self._finishing or self._pending_start:
             return
         if not self.transcriber.ready:
-            if self.transcriber.error:
-                message = f"Model failed to load: {self.transcriber.error}"
+            self._pending_start = True
+            self.dbus.emit_update(
+                "loading",
+                "Loading Whisper locally; listening will start automatically\u2026",
+            )
+            if self.transcriber.loading:
+                print("[wayscribe-stt] waiting for model before dictation")
             else:
-                message = "Speech model is still loading. Try again shortly."
-            print(f"[wayscribe-stt] {message}", file=sys.stderr)
-            self.dbus.emit_update("error", message)
+                self._load_model()
             return
         try:
             self.audio.start()
@@ -158,6 +214,7 @@ class STTApp:
             self._finishing = False
             print(f"[wayscribe-stt] transcription error: {result}", file=sys.stderr)
             self.dbus.emit_update("error", f"Error: {result}")
+            self._release_model_if_idle()
             return False
         text = (result or "").strip()
         elapsed = (
@@ -176,6 +233,7 @@ class STTApp:
         else:
             self._finishing = False
             self.dbus.emit_update("off")
+            self._release_model_if_idle()
         return False
 
     def _type_result(self, text):
@@ -197,6 +255,7 @@ class STTApp:
             message = self.typer.error or "No typing engine is available."
             print(f"[wayscribe-stt] {message}", file=sys.stderr)
             self.dbus.emit_update("error", message)
+        self._release_model_if_idle()
         return False
 
     def set_hotkey(self, accel: str):
